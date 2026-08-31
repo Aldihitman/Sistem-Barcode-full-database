@@ -1,0 +1,1853 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scan Resi Online</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil:wght@600;800&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="apiWarningBanner" style="display:none;position:sticky;top:0;z-index:200;background:#A9740F;color:#fff;padding:10px 14px;font-size:13px;font-weight:700;text-align:center;line-height:1.5;">
+  ⚠️ Tidak bisa terhubung ke server/API (folder <code>api/</code>). Pastikan file ini dibuka lewat <code>http://localhost/...</code> (Laragon), bukan dibuka langsung dari file explorer, dan database sudah di-setup sesuai CARA_SETUP_LARAGON.md.
+</div>
+
+<div class="login-overlay" id="loginOverlay">
+  <div class="login-card">
+    <h2>Scan Resi RJ BIKE</h2>
+    <p class="sub">Masuk pakai akun cabang kamu untuk mulai scan.</p>
+    <p class="field-label">Username</p>
+    <input type="text" id="loginUsername" autocomplete="username" placeholder="username">
+    <p class="field-label">Password</p>
+    <input type="password" id="loginPassword" autocomplete="current-password" placeholder="••••••••">
+    <div class="login-error" id="loginError"></div>
+    <button class="accent" id="loginBtn" style="width:100%;margin-top:14px;">Masuk</button>
+  </div>
+</div>
+
+<div class="wrap" id="appWrap" style="display:none;">
+
+  <div class="masthead">
+    <div>
+      <p class="masthead-title">Scan Resi RJ BIKE</p>
+      <div class="masthead-sub">Manifest digital &middot; scan &rarr; catat &rarr; unduh excel</div>
+    </div>
+    <div class="stat-badges">
+      <div class="badge"><b id="statToday">0</b><span id="statTodayLabel">hari ini</span></div>
+      <div class="badge"><b id="statTotal">0</b>total semua hari</div>
+      <div class="badge"><b id="statDup">0</b>duplikat</div>
+      <div class="badge warn-b"><b id="statNoDetail">0</b>belum ada detail</div>
+    </div>
+  </div>
+
+  <div class="cam-toggle-row" style="margin-top:10px;">
+    <div class="user-chip"><span id="sessionUserLabel">-</span><span class="role-tag" id="sessionRoleTag">-</span></div>
+    <button class="ghost small" id="manageBtn" style="display:none;">🛠 Kelola Cabang &amp; User</button>
+    <button class="ghost small" id="logoutBtn" style="margin-left:auto;">Keluar</button>
+  </div>
+
+  <div class="barcode-rule"></div>  
+
+  <!-- SCAN PANEL -->
+  <div class="panel">
+    <p class="panel-title"><span class="n">1</span> Pindai / Input Resi</p>
+
+    <div class="scan-row">
+      <div class="scan-input-holder">
+        <p class="field-label">Nomor resi</p>
+        <input type="text" id="resiInput" placeholder="Klik di sini, lalu scan pakai alat scanner / ketik manual..." autocomplete="off" autocapitalize="characters">
+        <div class="stamp" id="stampBadge">✓ Tersimpan</div>
+      </div>
+      <div style="display:flex;flex-direction:column;">
+        <p class="field-label">&nbsp;</p>
+        <button class="accent btn-add" id="addBtn">+ Tambah</button>
+      </div>
+    </div>
+
+    <div style="margin-top:10px;">
+      <p class="field-label">Cabang</p>
+      <select id="cabangSelect" style="display:none;"></select>
+      <input type="text" id="cabangReadonly" disabled style="display:none;">
+    </div>
+
+    <div class="row-2">
+      <div>
+        <p class="field-label">Kurir</p>
+        <select id="kurirSelect">
+          <option>SPX</option>
+          <option>J&amp;T Cargo Shopee</option>
+          <option>J&amp;T Cargo TikTok</option>
+          <option>J&amp;T Cargo Lazada</option>
+          <option>Anteraja Shopee</option>
+          <option>J&amp;T Express Tiktok</option>
+          <option>POS ID Shopee</option>
+          <option>LEX</option>
+          <option>JNE</option>
+          <option>J&amp;T Express</option>
+          <option>SiCepat</option>
+          <option>Anteraja</option>
+          <option>Ninja Xpress</option>
+          <option>ID Express</option>
+          <option>Lion Parcel</option>
+          <option>Pos Indonesia</option>
+          <option>Shopee Express</option>
+          <option>Lainnya</option>
+        </select>
+      </div>
+      <div>
+        <p class="field-label">Catatan (opsional)</p>
+        <input type="text" id="catatanInput" placeholder="mis. rak A3, retur, dsb">
+      </div>
+    </div>
+
+    <p class="hint">Tips: field resi di atas otomatis fokus, jadi kalau kamu pakai alat scanner USB/Bluetooth (yang berperilaku seperti keyboard), tinggal tembak barcode-nya lalu resi akan otomatis masuk ke daftar. Bisa juga ketik manual lalu tekan Enter.</p>
+
+    <div class="cam-toggle-row">
+      <button class="secondary" id="camToggleBtn">📷 Scan pakai kamera HP</button>
+      <span id="camUnsupportedInline" style="display:none;font-size:12px;color:var(--ink-soft);">Kamera scan otomatis tidak didukung browser ini &mdash; gunakan scanner USB atau input manual.</span>
+      <button class="ghost small" id="prefixSettingsBtn" style="margin-left:auto;">⚙ Kode Unik Kurir</button>
+    </div>
+    <div class="cam-wrap" id="camWrap">
+      <video id="camVideo" playsinline muted></video>
+      <div class="scan-line" id="scanLine"></div>
+      <div class="cam-status" id="camStatus">Arahkan kamera ke barcode resi...</div>
+    </div>
+  </div>
+
+  <!-- MANIFEST PANEL -->
+  <div class="panel">
+    <p class="panel-title"><span class="n">2</span> Daftar Manifest</p>
+
+    <div class="date-row" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+      <p class="field-label" style="margin:0;">📅 Tanggal</p>
+      <select id="dateSelect" style="max-width:260px;"></select>
+      <span id="archiveNote" class="hint" style="display:none;margin:0;align-items:center;gap:8px;">📁 Mode arsip — resi baru cuma bisa ditambah di sesi hari ini. <button class="ghost small" id="backTodayBtn" type="button">Kembali ke hari ini</button></span>
+    </div>
+
+    <div class="table-controls">
+      <div class="filters">
+        <input type="text" id="searchInput" placeholder="Cari resi / catatan..." style="flex:1;min-width:160px;">
+        <select id="filterKurir">
+          <option value="">Semua kurir</option>
+        </select>
+        <select id="filterCabang" style="display:none;">
+          <option value="">Semua cabang</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="secondary small" id="clearFilterBtn">Reset filter</button>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:28px;"><input type="checkbox" id="selectAllChk" title="Pilih semua"></th>
+            <th style="width:36px;">No</th>
+            <th>Resi</th>
+            <th style="width:130px;">Kurir</th>
+            <th style="width:110px;">Cabang</th>
+            <th style="width:120px;">Waktu Scan</th>
+            <th style="width:230px;">Detail Pesanan</th>
+            <th style="width:100px;"></th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+      <div class="empty-state" id="emptyState">
+        <div class="big">Belum ada resi</div>
+        <div>Scan atau ketik nomor resi pertama kamu di atas.</div>
+      </div>
+    </div>
+
+    <div class="chips" id="courierChips"></div>
+
+    <div class="footer-bar">
+      <div style="font-size:12px;color:var(--ink-soft);">
+        Data tersimpan otomatis ke database server (lintas device &amp; cabang).
+      </div>
+      <div class="footer-actions">
+        <button class="ghost small" id="bulkDeleteBtn" disabled>Hapus Terpilih (0)</button>
+        <button class="ghost small" id="resetAllBtn">Hapus semua data</button>
+        <button class="accent" id="exportBtn">⬇ Unduh Excel (.xlsx)</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h3>Detail Pesanan</h3>
+    <div class="modal-resi" id="modalResiLabel"></div>
+
+    <p class="field-label">Nama toko / pengirim</p>
+    <input type="text" id="mNamaToko" placeholder="mis. Toko Berkah Jaya">
+
+    <p class="field-label">Nama penerima</p>
+    <input type="text" id="mNamaPenerima" placeholder="mis. Budi Santoso">
+
+    <p class="field-label">Alamat</p>
+    <textarea id="mAlamat" placeholder="Alamat lengkap penerima"></textarea>
+
+    <div class="row-2">
+      <div>
+        <p class="field-label">Nama barang</p>
+        <input type="text" id="mNamaBarang" placeholder="mis. Kaos Polos L">
+      </div>
+      <div>
+        <p class="field-label">Qty</p>
+        <input type="text" id="mQty" placeholder="mis. 2">
+      </div>
+    </div>
+
+    <p class="field-label">Tanggal kirim</p>
+    <input type="text" id="mTanggalKirim" placeholder="mis. 26/08/2026">
+
+    <p class="field-label">Catatan</p>
+    <input type="text" id="mCatatan" placeholder="opsional">
+
+    <div class="ocr-box">
+      <p class="field-label" style="margin-top:0;">📋 Tempel teks hasil foto label (dari Google Lens / Notes HP)</p>
+      <textarea id="ocrPasteArea" placeholder="Foto kertas resi pakai Google Lens (Android) atau app Notes/Kamera (iPhone) → salin semua teksnya → tempel di sini."></textarea>
+      <button class="secondary small" id="ocrExtractBtn" type="button" style="margin-top:8px;">🪄 Ekstrak ke field di atas</button>
+      <p class="ocr-note">Ini bukan pemindai barcode — barcode di kertas cuma berisi nomor resi. Untuk ambil alamat/nama/barang dari kertas, cara paling akurat memang lewat OCR foto begini, dicek dulu sebelum disimpan.</p>
+    </div>
+
+    <div class="modal-actions">
+      <button class="secondary" id="modalCancelBtn">Batal</button>
+      <button class="accent" id="modalSaveBtn">Simpan Detail</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="prefixModalOverlay">
+  <div class="modal">
+    <h3>Kode Unik &amp; Suara per Ekspedisi</h3>
+    <p class="modal-resi" style="margin-bottom:12px;">Kode unik dipakai untuk auto-deteksi kurir dari awalan nomor resi (pisahkan dengan koma, mis. <code>110, 100</code>). Upload MP3 kalau mau ganti suara notifikasi kurir tertentu — kalau tidak diupload, dipakai suara default (atau bunyi "ting" polos kalau belum ada).</p>
+    <div id="prefixList" style="display:flex;flex-direction:column;gap:10px;max-height:42vh;overflow-y:auto;"></div>
+
+    <div style="border-top:1px dashed var(--line-strong);margin-top:14px;padding-top:14px;">
+      <p class="field-label" style="margin-bottom:8px;">+ Tambah Ekspedisi Baru</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input type="text" id="newKurirName" placeholder="Nama ekspedisi (mis. Wahana)" style="flex:1 1 140px;padding:8px 10px;font-size:13px;">
+        <input type="text" id="newKurirPrefix" placeholder="Kode unik (opsional, mis. WHN)" style="flex:1 1 140px;padding:8px 10px;font-size:13px;">
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;">
+        <button type="button" class="secondary small" id="newKurirSoundBtn">🔊 Upload Suara (opsional)</button>
+        <span id="newKurirSoundStatus" style="font-size:12px;color:var(--ink-soft);">Belum ada file</span>
+        <input type="file" id="newKurirSoundInput" accept="audio/mpeg,audio/mp3,.mp3" style="display:none;">
+      </div>
+      <button type="button" class="accent small" id="addKurirBtn" style="margin-top:10px;">+ Tambah Ekspedisi</button>
+    </div>
+
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button class="ghost small" id="prefixResetBtn" type="button">↺ Kembalikan default</button>
+      <div style="display:flex;gap:8px;">
+        <button class="secondary" id="prefixCancelBtn">Batal</button>
+        <button class="accent" id="prefixSaveBtn">Simpan</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="adminModalOverlay">
+  <div class="modal">
+    <h3>Kelola Cabang &amp; User</h3>
+    <p class="modal-resi" style="margin-bottom:12px;">Tiap user login pakai username + password dan otomatis ke-tag ke satu cabang. Semua hasil scan dari semua cabang masuk ke database yang sama — dibedakan lewat kolom "Cabang" di tabel &amp; file Excel.</p>
+
+    <p class="field-label">+ Tambah Cabang</p>
+    <div style="display:flex;gap:8px;">
+      <input type="text" id="newCabangName" placeholder="mis. Cabang Bandung" style="flex:1;">
+      <button class="secondary small" id="addCabangBtn" type="button">+ Tambah</button>
+    </div>
+    <div id="cabangListWrap" style="margin-top:10px;display:flex;flex-direction:column;gap:6px;max-height:20vh;overflow-y:auto;"></div>
+
+    <div style="border-top:1px dashed var(--line-strong);margin-top:16px;padding-top:14px;">
+      <p class="field-label">+ Tambah User</p>
+      <div class="row-2">
+        <input type="text" id="newUserUsername" placeholder="Username">
+        <input type="text" id="newUserPassword" placeholder="Password">
+      </div>
+      <div class="row-2" style="margin-top:10px;">
+        <select id="newUserRole">
+          <option value="user">User (staf 1 cabang)</option>
+          <option value="admin">Admin (lihat semua cabang)</option>
+        </select>
+        <select id="newUserCabang"></select>
+      </div>
+      <button class="accent small" id="addUserBtn" type="button" style="margin-top:10px;">+ Tambah User</button>
+    </div>
+
+    <p class="field-label" style="margin-top:16px;">Daftar User</p>
+    <div id="userListWrap" style="display:flex;flex-direction:column;gap:6px;max-height:26vh;overflow-y:auto;"></div>
+
+    <div class="modal-actions">
+      <button class="secondary" id="adminModalCloseBtn">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ============== KONEKSI KE DATABASE (PHP API di folder api/) ==============
+  // Semua data BISNIS (login/user, cabang, resi hasil scan) sekarang disimpan
+  // di MySQL lewat endpoint-endpoint di folder api/, BUKAN lagi di localStorage
+  // / window.storage. Helper appStorage di bawah ini cuma dipakai untuk setting
+  // ringan yang sifatnya per-device (suara notifikasi custom & kode unik kurir).
+  const API_BASE = 'api/';
+  async function api(path, opts){
+    opts = opts || {};
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+    let res;
+    try{
+      res = await fetch(API_BASE + path, Object.assign({ credentials: 'same-origin' }, opts, { headers }));
+    }catch(netErr){
+      const banner = document.getElementById('apiWarningBanner');
+      if(banner) banner.style.display = 'block';
+      throw new Error('Tidak bisa menghubungi server API. Cek koneksi/konfigurasi Laragon.');
+    }
+    let data = null;
+    try{ data = await res.json(); }catch(e){ /* respons kosong */ }
+    if(res.status === 401){
+      const wasLoggedIn = !!currentUser;
+      currentUser = null;
+      appWrap.style.display = 'none';
+      loginOverlay.style.display = 'flex';
+      if(wasLoggedIn) showLoginError('Sesi kamu berakhir, silakan login lagi.');
+      throw new Error('Belum login / sesi berakhir');
+    }
+    if(!res.ok){
+      throw new Error((data && data.error) || ('Terjadi kesalahan (' + res.status + ')'));
+    }
+    return data;
+  }
+
+  // ---- storage backend LOKAL (bukan untuk data bisnis) ----
+  const appStorage = (function(){
+    const hasNative = typeof window !== 'undefined' && window.storage && typeof window.storage.get === 'function';
+    if(hasNative) return window.storage;
+
+    console.warn('window.storage tidak tersedia — pakai localStorage sebagai fallback (data cuma tersimpan di browser ini).');
+    const PREFIX = 'resiApp__';
+    function fullKey(key, shared){ return PREFIX + (shared ? 'shared__' : 'priv__') + key; }
+    return {
+      async get(key, shared){
+        const raw = window.localStorage.getItem(fullKey(key, shared));
+        if(raw === null) return null;
+        return { key, value: raw, shared: !!shared };
+      },
+      async set(key, value, shared){
+        window.localStorage.setItem(fullKey(key, shared), value);
+        return { key, value, shared: !!shared };
+      },
+      async delete(key, shared){
+        window.localStorage.removeItem(fullKey(key, shared));
+        return { key, deleted: true, shared: !!shared };
+      },
+      async list(prefix, shared){
+        const base = PREFIX + (shared ? 'shared__' : 'priv__');
+        const full = base + (prefix || '');
+        const keys = [];
+        for(let i=0; i<window.localStorage.length; i++){
+          const k = window.localStorage.key(i);
+          if(k && k.indexOf(full) === 0) keys.push(k.slice(base.length));
+        }
+        return { keys, prefix: prefix || '', shared: !!shared };
+      }
+    };
+  })();
+
+  // ============== AUTH & MULTI-CABANG (data dari database lewat api/) ==============
+  const ALL_CABANG_SENTINEL = '__ALL__';
+
+  let USERS = [];       // diisi dari GET api/users.php (khusus admin)
+  let CABANG_LIST = []; // [{id, nama}], diisi dari GET api/cabang.php
+  let currentUser = null; // {id, username, role, cabangId, cabangNama}
+
+  async function apiLoadCabangList(){
+    try{ return await api('cabang.php'); }
+    catch(e){ showToast(e.message, 'warn'); return []; }
+  }
+  async function apiLoadUsers(){
+    try{ return await api('users.php'); }
+    catch(e){ showToast(e.message, 'warn'); return []; }
+  }
+
+  function findCabangById(id){
+    return CABANG_LIST.find(c => String(c.id) === String(id));
+  }
+
+  function getActiveCabangId(){
+    if(currentUser.role === 'admin') return cabangSelect.value || ALL_CABANG_SENTINEL;
+    return currentUser.cabangId;
+  }
+  function isViewingAllCabang(){
+    return currentUser.role === 'admin' && getActiveCabangId() === ALL_CABANG_SENTINEL;
+  }
+  function getActiveCabangNama(){
+    if(isViewingAllCabang()) return 'Semua Cabang';
+    if(currentUser.role === 'admin'){
+      const c = findCabangById(getActiveCabangId());
+      return c ? c.nama : '-';
+    }
+    return currentUser.cabangNama || '-';
+  }
+
+  function populateCabangControls(){
+    if(currentUser.role === 'admin'){
+      cabangSelect.style.display = '';
+      cabangReadonly.style.display = 'none';
+      filterCabang.style.display = '';
+      const prevVal = cabangSelect.value;
+      cabangSelect.innerHTML = '';
+      CABANG_LIST.forEach(c=>{
+        const opt = document.createElement('option');
+        opt.value = c.id; opt.textContent = c.nama;
+        cabangSelect.appendChild(opt);
+      });
+      const allOpt = document.createElement('option');
+      allOpt.value = ALL_CABANG_SENTINEL;
+      allOpt.textContent = '🔀 Semua Cabang (gabungan, hanya lihat & export)';
+      cabangSelect.appendChild(allOpt);
+      const validVals = CABANG_LIST.map(c=>String(c.id)).concat([ALL_CABANG_SENTINEL]);
+      if(prevVal && validVals.includes(prevVal)){
+        cabangSelect.value = prevVal;
+      } else if(CABANG_LIST.length){
+        cabangSelect.value = CABANG_LIST[0].id;
+      }
+
+      filterCabang.innerHTML = '<option value="">Semua cabang</option>';
+      CABANG_LIST.forEach(c=>{
+        const opt = document.createElement('option');
+        opt.value = c.nama; opt.textContent = c.nama;
+        filterCabang.appendChild(opt);
+      });
+    } else {
+      cabangSelect.style.display = 'none';
+      cabangReadonly.style.display = '';
+      cabangReadonly.value = currentUser.cabangNama || '(akun ini belum diset cabangnya, hubungi admin)';
+      filterCabang.style.display = 'none';
+    }
+  }
+
+  function todayStr(){
+    const d = new Date();
+    const pad = n => String(n).padStart(2,'0');
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  }
+  function fmtDateLabel(dateStr){
+    const [y,m,d] = dateStr.split('-');
+    return `${d}/${m}/${y}`;
+  }
+
+  let items = [];
+  let selectedDate = todayStr();
+  let activeToday = todayStr();
+  let dateIndex = []; // [{date:'YYYY-MM-DD', count:N}], every date that ever had data
+  let stream = null;
+  let detectTimer = null;
+  let barcodeDetector = null;
+  let lastCamCode = "";
+  let lastCamTime = 0;
+  let activeModalId = null;
+
+  // ---- notification sounds per ekspedisi (mp3 files, no on-screen management panel) ----
+  // File-file ini harus tetap berada di folder "sounds/" di sebelah index.html.
+  const DEFAULT_SOUNDS = {
+    "J&T Cargo Shopee": "sounds/J T CARGO SHOPEE.mp3",
+    "J&T Cargo TikTok": "sounds/J T CARGO TIKTOK.mp3",
+    "J&T Cargo Lazada": "sounds/J & T Cargo Lazada.mp3",
+    "SPX": "sounds/SPX.mp3",
+    "Anteraja Shopee": "sounds/anteraja shopee.mp3",
+    "J&T Express Tiktok": "sounds/J and T Ekspress tiktok.mp3",
+    "J&T Express": "sounds/J and T Ekspress.mp3",
+    "POS ID Shopee": "sounds/POS ID Shopee.mp3",
+    "LEX": "sounds/L E X.mp3",
+    "JNE": "sounds/J N E.mp3",
+    "SiCepat": "sounds/Si Cepat.mp3",
+    "Anteraja": "sounds/Anteraja.mp3",
+    "Ninja Xpress": "sounds/Ninja Ekspress.mp3",
+    "ID Express": "sounds/ID Ekspress.mp3",
+    "Lion Parcel": "sounds/Lion Parcel.mp3",
+    "Pos Indonesia": "sounds/Pos Indonesia.mp3",
+    "Shopee Express": "sounds/Shopee Ekspress.mp3",
+  };
+  const DUP_SOUND = "sounds/SCAN DOBEL.mp3";
+
+  // ---- suara custom yang diupload user per kurir (override DEFAULT_SOUNDS) ----
+  const CUSTOM_SOUNDS_KEY = "resi-custom-sounds";
+  let customSounds = {}; // kurir -> data URI mp3
+
+  async function persistCustomSounds(){
+    try{ await appStorage.set(CUSTOM_SOUNDS_KEY, JSON.stringify(customSounds), false); }
+    catch(e){ console.error('Gagal simpan suara custom', e); }
+  }
+  async function loadCustomSounds(){
+    try{
+      const res = await appStorage.get(CUSTOM_SOUNDS_KEY, false);
+      if(res && res.value) customSounds = JSON.parse(res.value);
+    }catch(e){ /* belum ada suara custom */ }
+  }
+
+  // fallback beep (dipakai kalau kurir tidak punya mp3 terdaftar) — tanpa file eksternal
+  let audioCtx = null;
+  function beep(freq, duration, type){
+    try{
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.value = freq;
+      gain.gain.value = 0.22;
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      const now = audioCtx.currentTime;
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.start(now);
+      osc.stop(now + duration);
+    }catch(e){ /* ignore playback errors (e.g. autoplay blocked before first interaction) */ }
+  }
+
+  function playCourierSound(kurir){
+    const custom = customSounds[kurir];
+    if(custom){
+      try{
+        const audio = new Audio(custom);
+        audio.play().catch(()=> beep(920, 0.14));
+        return;
+      }catch(e){ /* lanjut ke fallback di bawah */ }
+    }
+    const src = DEFAULT_SOUNDS[kurir];
+    if(!src){ beep(920, 0.14); return; }
+    try{
+      const audio = new Audio(src);
+      audio.play().catch(()=> beep(920, 0.14)); // e.g. file belum ada / belum diupload ke server
+    }catch(e){ beep(920, 0.14); }
+  }
+
+  function playDupSound(){
+    try{
+      const audio = new Audio(DUP_SOUND);
+      audio.play().catch(()=> beep(240, 0.28, 'square'));
+    }catch(e){ beep(240, 0.28, 'square'); }
+  }
+
+  const resiInput = document.getElementById('resiInput');
+  const kurirSelect = document.getElementById('kurirSelect');
+  const catatanInput = document.getElementById('catatanInput');
+  const addBtn = document.getElementById('addBtn');
+  const stampBadge = document.getElementById('stampBadge');
+  const tableBody = document.getElementById('tableBody');
+  const emptyState = document.getElementById('emptyState');
+  const searchInput = document.getElementById('searchInput');
+  const filterKurir = document.getElementById('filterKurir');
+  const clearFilterBtn = document.getElementById('clearFilterBtn');
+  const statToday = document.getElementById('statToday');
+  const statTotal = document.getElementById('statTotal');
+  const statDup = document.getElementById('statDup');
+  const statNoDetail = document.getElementById('statNoDetail');
+  const courierChips = document.getElementById('courierChips');
+  const exportBtn = document.getElementById('exportBtn');
+  const resetAllBtn = document.getElementById('resetAllBtn');
+  const camToggleBtn = document.getElementById('camToggleBtn');
+  const camWrap = document.getElementById('camWrap');
+  const camVideo = document.getElementById('camVideo');
+  const camStatus = document.getElementById('camStatus');
+  const camUnsupportedInline = document.getElementById('camUnsupportedInline');
+  const toastContainer = document.getElementById('toastContainer');
+  const modalOverlay = document.getElementById('modalOverlay');
+  const modalResiLabel = document.getElementById('modalResiLabel');
+  const mNamaToko = document.getElementById('mNamaToko');
+  const mNamaPenerima = document.getElementById('mNamaPenerima');
+  const mAlamat = document.getElementById('mAlamat');
+  const mNamaBarang = document.getElementById('mNamaBarang');
+  const mQty = document.getElementById('mQty');
+  const mTanggalKirim = document.getElementById('mTanggalKirim');
+  const mCatatan = document.getElementById('mCatatan');
+  const modalCancelBtn = document.getElementById('modalCancelBtn');
+  const modalSaveBtn = document.getElementById('modalSaveBtn');
+  const ocrPasteArea = document.getElementById('ocrPasteArea');
+  const ocrExtractBtn = document.getElementById('ocrExtractBtn');
+  const selectAllChk = document.getElementById('selectAllChk');
+  const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
+  const prefixSettingsBtn = document.getElementById('prefixSettingsBtn');
+  const prefixModalOverlay = document.getElementById('prefixModalOverlay');
+  const prefixList = document.getElementById('prefixList');
+  const prefixCancelBtn = document.getElementById('prefixCancelBtn');
+  const prefixSaveBtn = document.getElementById('prefixSaveBtn');
+  const prefixResetBtn = document.getElementById('prefixResetBtn');
+  const dateSelect = document.getElementById('dateSelect');
+  const archiveNote = document.getElementById('archiveNote');
+  const backTodayBtn = document.getElementById('backTodayBtn');
+  const statTodayLabel = document.getElementById('statTodayLabel');
+  const newKurirName = document.getElementById('newKurirName');
+  const newKurirPrefix = document.getElementById('newKurirPrefix');
+  const newKurirSoundBtn = document.getElementById('newKurirSoundBtn');
+  const newKurirSoundInput = document.getElementById('newKurirSoundInput');
+  const newKurirSoundStatus = document.getElementById('newKurirSoundStatus');
+  const addKurirBtn = document.getElementById('addKurirBtn');
+
+  let selectedIds = new Set();
+
+  let KURIR_LIST = ["J&T Cargo Shopee","J&T Cargo TikTok","J&T Cargo Lazada","SPX","Anteraja Shopee","J&T Express Tiktok","POS ID Shopee","LEX","JNE","J&T Express","SiCepat","Anteraja","Ninja Xpress","ID Express","Lion Parcel","Pos Indonesia","Shopee Express","Lainnya"];
+
+  function rebuildKurirList(){
+    KURIR_LIST = COURIER_PREFIXES.map(c => c.kurir).concat(["Lainnya"]);
+  }
+
+  function rebuildKurirOptions(){
+    const prevKurirVal = kurirSelect.value;
+    const prevFilterVal = filterKurir.value;
+    kurirSelect.innerHTML = '';
+    KURIR_LIST.forEach(k=>{
+      const opt = document.createElement('option');
+      opt.value = k; opt.textContent = k;
+      kurirSelect.appendChild(opt);
+    });
+    filterKurir.innerHTML = '<option value="">Semua kurir</option>';
+    KURIR_LIST.forEach(k=>{
+      const opt = document.createElement('option');
+      opt.value = k; opt.textContent = k;
+      filterKurir.appendChild(opt);
+    });
+    if(KURIR_LIST.includes(prevKurirVal)) kurirSelect.value = prevKurirVal;
+    if(prevFilterVal === '' || KURIR_LIST.includes(prevFilterVal)) filterKurir.value = prevFilterVal;
+  }
+
+  function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+  function fmtTime(iso){
+    const d = new Date(iso);
+    const pad = n => String(n).padStart(2,'0');
+    return `${pad(d.getDate())}/${pad(d.getMonth()+1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function fmtDate(iso){
+    const d = new Date(iso);
+    const pad = n => String(n).padStart(2,'0');
+    return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`;
+  }
+
+  function fmtJam(iso){
+    const d = new Date(iso);
+    const pad = n => String(n).padStart(2,'0');
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function isToday(iso){
+    const d = new Date(iso), n = new Date();
+    return d.getFullYear()===n.getFullYear() && d.getMonth()===n.getMonth() && d.getDate()===n.getDate();
+  }
+
+  function showToast(msg, type){
+    const t = document.createElement('div');
+    t.className = 'toast' + (type ? (' '+type) : '');
+    t.textContent = msg;
+    toastContainer.appendChild(t);
+    setTimeout(()=>t.remove(), 3000);
+  }
+
+  function showStamp(dup){
+    stampBadge.textContent = dup ? '⚠ Duplikat' : '✓ Tersimpan';
+    stampBadge.classList.remove('show','dup');
+    void stampBadge.offsetWidth;
+    if(dup) stampBadge.classList.add('dup');
+    stampBadge.classList.add('show');
+  }
+
+  // ---- index tanggal (buat dropdown "📅 Tanggal") & daftar resi, sekarang dari database ----
+  async function loadDateIndex(cabangId){
+    try{ return await api('resi.php?dates=1&cabang_id=' + encodeURIComponent(cabangId)); }
+    catch(e){ showToast(e.message, 'warn'); return []; }
+  }
+  function upsertDateIndex(idx, date, count){
+    const i = idx.findIndex(d=>d.date===date);
+    if(count > 0){
+      if(i>=0) idx[i].count = count; else idx.push({date, count});
+    } else if(i>=0){
+      idx.splice(i,1);
+    }
+    idx.sort((a,b)=> b.date.localeCompare(a.date));
+    return idx;
+  }
+
+  async function loadItemsForDate(date, cabangId){
+    try{ return await api('resi.php?date=' + encodeURIComponent(date) + '&cabang_id=' + encodeURIComponent(cabangId)); }
+    catch(e){ showToast(e.message, 'warn'); return []; }
+  }
+
+  async function loadItemsForDateAllCabang(date){
+    return loadItemsForDate(date, ALL_CABANG_SENTINEL);
+  }
+
+  // Catatan: dulu fungsi ini menyimpan seluruh array `items` sekaligus ke
+  // localStorage/window.storage tiap ada perubahan. Sekarang tiap aksi (tambah/
+  // edit/hapus resi) langsung memanggil api/resi.php sendiri-sendiri, jadi tidak
+  // perlu lagi ada langkah "persist" terpisah — fungsi ini cuma menyegarkan
+  // index tanggal & dropdown supaya angka jumlah resi tetap akurat.
+  async function refreshDateIndex(){
+    if(isViewingAllCabang()) return;
+    dateIndex = upsertDateIndex(dateIndex, selectedDate, items.length);
+    await populateDateSelect();
+  }
+
+  function grandTotal(){
+    if(isViewingAllCabang()) return items.length;
+    const map = new Map(dateIndex.map(d=>[d.date, d.count]));
+    map.set(selectedDate, items.length);
+    let total = 0;
+    map.forEach(v => total += v);
+    return total;
+  }
+
+  async function populateDateSelect(){
+    const today = todayStr();
+    let map;
+    if(isViewingAllCabang()){
+      map = new Map();
+      const idx = await loadDateIndex(ALL_CABANG_SENTINEL);
+      idx.forEach(d => map.set(d.date, d.count));
+      map.set(selectedDate, items.length);
+    } else {
+      map = new Map(dateIndex.map(d=>[d.date, d.count]));
+      map.set(selectedDate, items.length);
+    }
+    if(!map.has(today)) map.set(today, 0);
+    const sorted = Array.from(map.keys()).sort((a,b)=> b.localeCompare(a));
+    dateSelect.innerHTML = '';
+    sorted.forEach(d=>{
+      const opt = document.createElement('option');
+      opt.value = d;
+      const count = map.get(d) || 0;
+      const label = d === today ? `Hari ini (${fmtDateLabel(d)})` : fmtDateLabel(d);
+      opt.textContent = `${label} — ${count} resi`;
+      dateSelect.appendChild(opt);
+    });
+    dateSelect.value = selectedDate;
+  }
+
+  function updateAddControlsState(){
+    const isViewingToday = selectedDate === todayStr();
+    const allMode = isViewingAllCabang();
+    const canAdd = isViewingToday && !allMode;
+    resiInput.disabled = !canAdd;
+    addBtn.disabled = !canAdd;
+    kurirSelect.disabled = !canAdd;
+    catatanInput.disabled = !canAdd;
+    if(!canAdd){
+      if(camWrap.classList.contains('active')) stopCamera();
+      camToggleBtn.disabled = true;
+    } else {
+      camToggleBtn.disabled = typeof hasBarcodeDetector !== 'undefined' && !hasBarcodeDetector;
+    }
+    archiveNote.style.display = (isViewingToday && !allMode) ? 'none' : 'inline-flex';
+    document.getElementById('archiveNote').innerHTML = allMode
+      ? '🔀 Mode gabungan semua cabang — hanya untuk lihat &amp; unduh Excel, pilih 1 cabang dulu buat nambah/edit resi.'
+      : '📁 Mode arsip — resi baru cuma bisa ditambah di sesi hari ini. <button class="ghost small" id="backTodayBtn" type="button">Kembali ke hari ini</button>';
+    const btn = document.getElementById('backTodayBtn');
+    if(btn) btn.addEventListener('click', ()=> switchToDate(todayStr()));
+  }
+
+  async function switchToDate(date){
+    selectedDate = date;
+    if(isViewingAllCabang()){
+      items = await loadItemsForDateAllCabang(date);
+    } else {
+      const cabangId = getActiveCabangId();
+      dateIndex = await loadDateIndex(cabangId);
+      items = await loadItemsForDate(date, cabangId);
+    }
+    selectedIds = new Set();
+    updateAddControlsState();
+    await populateDateSelect();
+    render();
+  }
+
+  dateSelect.addEventListener('change', ()=> switchToDate(dateSelect.value));
+  // catatan: tombol "Kembali ke hari ini" di-render ulang & di-bind dinamis di updateAddControlsState()
+  // karena konten archiveNote berubah tergantung mode gabungan/tidak.
+
+  // cek pergantian hari secara berkala, biar sesi baru otomatis mulai kosong tiap hari
+  function checkDateRollover(){
+    const nowToday = todayStr();
+    if(nowToday !== activeToday){
+      const wasViewingToday = (selectedDate === activeToday);
+      activeToday = nowToday;
+      if(wasViewingToday){
+        switchToDate(nowToday);
+        showToast('Sesi baru dimulai untuk hari ini 🌅');
+      } else {
+        populateDateSelect();
+      }
+    }
+  }
+  setInterval(checkDateRollover, 60000);
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.visibilityState === 'visible') checkDateRollover();
+  });
+
+  async function load(){
+    CABANG_LIST = await apiLoadCabangList();
+    if(currentUser.role === 'admin') USERS = await apiLoadUsers();
+    populateCabangControls();
+    activeToday = todayStr();
+    await switchToDate(activeToday);
+  }
+
+  // ============== LOGIN / SESI ==============
+  const loginOverlay = document.getElementById('loginOverlay');
+  const loginUsername = document.getElementById('loginUsername');
+  const loginPassword = document.getElementById('loginPassword');
+  const loginBtn = document.getElementById('loginBtn');
+  const loginError = document.getElementById('loginError');
+  const appWrap = document.getElementById('appWrap');
+  const sessionUserLabel = document.getElementById('sessionUserLabel');
+  const sessionRoleTag = document.getElementById('sessionRoleTag');
+  const manageBtn = document.getElementById('manageBtn');
+  const logoutBtn = document.getElementById('logoutBtn');
+  const cabangSelect = document.getElementById('cabangSelect');
+  const cabangReadonly = document.getElementById('cabangReadonly');
+  const filterCabang = document.getElementById('filterCabang');
+  const adminModalOverlay = document.getElementById('adminModalOverlay');
+  const adminModalCloseBtn = document.getElementById('adminModalCloseBtn');
+  const newCabangName = document.getElementById('newCabangName');
+  const addCabangBtn = document.getElementById('addCabangBtn');
+  const cabangListWrap = document.getElementById('cabangListWrap');
+  const newUserUsername = document.getElementById('newUserUsername');
+  const newUserPassword = document.getElementById('newUserPassword');
+  const newUserRole = document.getElementById('newUserRole');
+  const newUserCabang = document.getElementById('newUserCabang');
+  const addUserBtn = document.getElementById('addUserBtn');
+  const userListWrap = document.getElementById('userListWrap');
+
+  function showLoginError(msg){ loginError.textContent = msg; loginError.classList.add('show'); }
+  function hideLoginError(){ loginError.classList.remove('show'); }
+
+  // Normalisasi respons dari api/login.php & api/session.php ke bentuk yang dipakai UI
+  function userFromApi(u){
+    return {
+      id: u.id,
+      username: u.username,
+      role: u.role,
+      cabangId: u.cabang_id,
+      cabangNama: u.cabang_nama || ''
+    };
+  }
+
+  async function enterApp(){
+    loginOverlay.style.display = 'none';
+    appWrap.style.display = 'block';
+    sessionUserLabel.textContent = '👤 ' + currentUser.username + (currentUser.cabangNama ? (' · ' + currentUser.cabangNama) : '');
+    sessionRoleTag.textContent = currentUser.role === 'admin' ? 'ADMIN' : 'USER';
+    manageBtn.style.display = currentUser.role === 'admin' ? 'inline-flex' : 'none';
+    await load();
+  }
+
+  async function doLogin(){
+    hideLoginError();
+    const username = loginUsername.value.trim();
+    const password = loginPassword.value;
+    if(!username || !password){
+      showLoginError('Username & password wajib diisi.');
+      return;
+    }
+    loginBtn.disabled = true;
+    try{
+      const u = await api('login.php', { method: 'POST', body: JSON.stringify({ username, password }) });
+      currentUser = userFromApi(u);
+      await enterApp();
+    }catch(e){
+      showLoginError(e.message || 'Username atau password salah.');
+    }finally{
+      loginBtn.disabled = false;
+    }
+  }
+  loginBtn.addEventListener('click', doLogin);
+  loginPassword.addEventListener('keydown', (e)=>{ if(e.key==='Enter') doLogin(); });
+  loginUsername.addEventListener('keydown', (e)=>{ if(e.key==='Enter') loginPassword.focus(); });
+
+  logoutBtn.addEventListener('click', async ()=>{
+    try{ await api('logout.php', { method: 'POST' }); }catch(e){ /* tetap lanjut logout di sisi UI */ }
+    currentUser = null;
+    appWrap.style.display = 'none';
+    loginOverlay.style.display = 'flex';
+    loginUsername.value = ''; loginPassword.value = '';
+    hideLoginError();
+    loginUsername.focus();
+  });
+
+  cabangSelect.addEventListener('change', ()=>{
+    updateAddControlsState();
+    switchToDate(selectedDate);
+  });
+  filterCabang.addEventListener('change', render);
+
+  // ============== ADMIN: KELOLA CABANG & USER (lewat api/cabang.php & api/users.php) ==============
+  async function renameCabang(cabangId, newName){
+    const trimmed = (newName || '').trim();
+    const current = findCabangById(cabangId);
+    if(!trimmed || (current && trimmed === current.nama)) return false;
+    try{
+      await api('cabang.php', { method: 'PUT', body: JSON.stringify({ id: cabangId, nama: trimmed }) });
+    }catch(e){
+      showToast(e.message, 'warn');
+      return false;
+    }
+    CABANG_LIST = await apiLoadCabangList();
+    // kalau cabang milik user yang lagi login ikut berubah, sinkronkan tampilan header
+    if(currentUser.role !== 'admin' && String(currentUser.cabangId) === String(cabangId)){
+      currentUser.cabangNama = trimmed;
+      sessionUserLabel.textContent = '👤 ' + currentUser.username + (currentUser.cabangNama ? (' · ' + currentUser.cabangNama) : '');
+    }
+    return true;
+  }
+
+  function renderCabangList(){
+    cabangListWrap.innerHTML = CABANG_LIST.map(c=>`
+      <div class="admin-row">
+        <span class="meta"><b>${escapeHtml(c.nama)}</b></span>
+        <span style="display:flex;gap:6px;">
+          <button type="button" class="ghost small" data-edit-cabang="${c.id}">Edit</button>
+          <button type="button" class="ghost small" data-del-cabang="${c.id}">Hapus</button>
+        </span>
+      </div>`).join('') || '<p class="hint">Belum ada cabang. Tambahkan minimal 1 cabang dulu.</p>';
+    cabangListWrap.querySelectorAll('[data-edit-cabang]').forEach(btn=>{
+      btn.addEventListener('click', async ()=>{
+        const id = btn.getAttribute('data-edit-cabang');
+        const c = findCabangById(id);
+        const newName = prompt('Ganti nama cabang:', c ? c.nama : '');
+        if(newName === null) return; // dibatalkan
+        const ok = await renameCabang(id, newName);
+        if(ok){
+          renderCabangList();
+          renderUserList();
+          populateNewUserCabangOptions();
+          populateCabangControls();
+          await switchToDate(selectedDate);
+          showToast(`Cabang diganti jadi "${newName.trim()}"`, 'success');
+        }
+      });
+    });
+    cabangListWrap.querySelectorAll('[data-del-cabang]').forEach(btn=>{
+      btn.addEventListener('click', async ()=>{
+        const id = btn.getAttribute('data-del-cabang');
+        const c = findCabangById(id);
+        if(!confirm(`Hapus cabang "${c ? c.nama : ''}"? Cabang yang masih punya user atau data resi tidak bisa dihapus.`)) return;
+        try{
+          await api('cabang.php', { method: 'DELETE', body: JSON.stringify({ id }) });
+        }catch(e){
+          showToast(e.message, 'warn');
+          return;
+        }
+        CABANG_LIST = await apiLoadCabangList();
+        renderCabangList();
+        populateNewUserCabangOptions();
+        populateCabangControls();
+        showToast('Cabang dihapus');
+      });
+    });
+  }
+  function populateNewUserCabangOptions(){
+    newUserCabang.innerHTML = '';
+    CABANG_LIST.forEach(c=>{
+      const opt = document.createElement('option');
+      opt.value = c.id; opt.textContent = c.nama;
+      newUserCabang.appendChild(opt);
+    });
+  }
+  function renderUserList(){
+    userListWrap.innerHTML = USERS.map(u=>`
+      <div class="admin-row">
+        <span class="meta"><b>${escapeHtml(u.username)}</b> — ${u.role === 'admin' ? 'Admin' : escapeHtml(u.cabang_nama || '(belum ada cabang)')}</span>
+        <button type="button" class="ghost small" data-del-user="${u.id}" ${u.id===currentUser.id ? 'disabled title="Tidak bisa hapus akun sendiri"' : ''}>Hapus</button>
+      </div>`).join('');
+    userListWrap.querySelectorAll('[data-del-user]').forEach(btn=>{
+      btn.addEventListener('click', async ()=>{
+        const id = Number(btn.getAttribute('data-del-user'));
+        const u = USERS.find(x=>x.id===id);
+        if(!u || u.id === currentUser.id) return;
+        if(!confirm(`Hapus user "${u.username}"?`)) return;
+        try{
+          await api('users.php', { method: 'DELETE', body: JSON.stringify({ id }) });
+        }catch(e){
+          showToast(e.message, 'warn');
+          return;
+        }
+        USERS = await apiLoadUsers();
+        renderUserList();
+        showToast('User dihapus');
+      });
+    });
+  }
+  function openAdminModal(){
+    populateNewUserCabangOptions();
+    renderCabangList();
+    renderUserList();
+    adminModalOverlay.classList.add('show');
+  }
+  manageBtn.addEventListener('click', openAdminModal);
+  adminModalCloseBtn.addEventListener('click', ()=> adminModalOverlay.classList.remove('show'));
+  adminModalOverlay.addEventListener('click', (e)=>{ if(e.target===adminModalOverlay) adminModalOverlay.classList.remove('show'); });
+
+  addCabangBtn.addEventListener('click', async ()=>{
+    const name = newCabangName.value.trim();
+    if(!name){ showToast('Nama cabang wajib diisi', 'warn'); return; }
+    try{
+      await api('cabang.php', { method: 'POST', body: JSON.stringify({ nama: name }) });
+    }catch(e){
+      showToast(e.message, 'warn');
+      return;
+    }
+    CABANG_LIST = await apiLoadCabangList();
+    newCabangName.value = '';
+    renderCabangList();
+    populateNewUserCabangOptions();
+    populateCabangControls();
+    showToast(`Cabang "${name}" ditambahkan`, 'success');
+  });
+
+  addUserBtn.addEventListener('click', async ()=>{
+    const username = newUserUsername.value.trim();
+    const password = newUserPassword.value;
+    const role = newUserRole.value;
+    const cabang_id = role === 'admin' ? null : newUserCabang.value;
+    if(!username || !password){ showToast('Username & password wajib diisi', 'warn'); return; }
+    if(role !== 'admin' && !cabang_id){ showToast('Tambahkan cabang dulu sebelum bikin user staf', 'warn'); return; }
+    try{
+      await api('users.php', { method: 'POST', body: JSON.stringify({ username, password, role, cabang_id }) });
+    }catch(e){
+      showToast(e.message, 'warn');
+      return;
+    }
+    USERS = await apiLoadUsers();
+    newUserUsername.value = ''; newUserPassword.value = '';
+    renderUserList();
+    showToast(`User "${username}" ditambahkan`, 'success');
+  });
+
+  newUserRole.addEventListener('change', ()=>{
+    newUserCabang.style.display = newUserRole.value === 'admin' ? 'none' : '';
+  });
+
+  function findDuplicates(resi, excludeId){
+    const norm = resi.trim().toLowerCase();
+    return items.filter(it => it.id !== excludeId && it.resi.trim().toLowerCase() === norm);
+  }
+
+  function normResi(s){ return (s||'').toString().trim().toLowerCase(); }
+
+  // ---- kode unik (prefix) per kurir, dipakai untuk auto-deteksi & bisa diedit lewat modal ----
+  const PREFIX_STORAGE_KEY = "resi-courier-prefixes";
+  const DEFAULT_COURIER_PREFIXES = [
+    { kurir: 'J&T Cargo Shopee', prefixes: ['201'] },
+    { kurir: 'J&T Cargo TikTok', prefixes: ['570'] },
+    { kurir: 'J&T Cargo Lazada', prefixes: ['300'] },
+    { kurir: 'SPX', prefixes: ['SPX', 'ID'] },
+    { kurir: 'Anteraja', prefixes: ['110', '100'] },
+    { kurir: 'Anteraja Shopee', prefixes: ['1100'] },
+    { kurir: 'J&T Express Tiktok', prefixes: ['JY', 'JX'] },
+    { kurir: 'POS ID Shopee', prefixes: ['SHPE'] },
+    { kurir: 'Ninja Xpress', prefixes: ['NVID'] },
+    { kurir: 'Lion Parcel', prefixes: ['LPN'] },
+    { kurir: 'ID Express', prefixes: ['IDEX'] },
+    { kurir: 'SiCepat', prefixes: ['SICE'] },
+    { kurir: 'Pos Indonesia', prefixes: ['POS'] },
+    { kurir: 'LEX', prefixes: ['LEX'] },
+    { kurir: 'JNE', prefixes: ['JNE'] },
+    { kurir: 'J&T Express', prefixes: ['JTEX'] },
+    { kurir: 'Shopee Express', prefixes: [] },
+  ];
+  let COURIER_PREFIXES = DEFAULT_COURIER_PREFIXES.map(c => ({ kurir: c.kurir, prefixes: [...c.prefixes] }));
+
+  async function persistPrefixes(){
+    try{ await appStorage.set(PREFIX_STORAGE_KEY, JSON.stringify(COURIER_PREFIXES), false); }
+    catch(e){ console.error('Gagal simpan kode unik kurir', e); }
+  }
+
+  async function loadPrefixes(){
+    try{
+      const res = await appStorage.get(PREFIX_STORAGE_KEY, false);
+      if(res && res.value){
+        const parsed = JSON.parse(res.value);
+        if(Array.isArray(parsed) && parsed.length) COURIER_PREFIXES = parsed;
+      }
+    }catch(e){ /* pakai default */ }
+    await loadCustomSounds();
+    rebuildKurirList();
+    rebuildKurirOptions();
+  }
+
+  function detectCourier(resi){
+    const code = (resi || '').toString().trim().toUpperCase();
+    const match = COURIER_PREFIXES.find(c => (c.prefixes||[]).some(p => p && code.startsWith(p.toString().trim().toUpperCase())));
+    return match ? match.kurir : 'LEX';
+  }
+
+  async function addResi(rawResi, kurir, catatan){
+    if(isViewingAllCabang()){
+      showToast('Mode gabungan semua cabang cuma buat lihat & export — pilih 1 cabang dulu buat nambah resi', 'warn');
+      return;
+    }
+    if(selectedDate !== todayStr()){
+      showToast('Kamu lagi lihat arsip tanggal lama — pindah ke "Hari ini" dulu buat nambah resi baru', 'warn');
+      return;
+    }
+    const resi = (rawResi || '').trim();
+    if(!resi){
+      showToast('Nomor resi kosong', 'warn');
+      return;
+    }
+    const dupes = findDuplicates(resi, null);
+    const isDup = dupes.length > 0;
+    const detectedKurir = detectCourier(resi);
+    const finalKurir = detectedKurir || kurir || 'LEX';
+
+    let item;
+    try{
+      item = await api('resi.php', {
+        method: 'POST',
+        body: JSON.stringify({ resi, kurir: finalKurir, catatan: catatan || '', cabang_id: getActiveCabangId() })
+      });
+    }catch(e){
+      showToast(e.message, 'warn');
+      return;
+    }
+
+    items.unshift(item);
+    render();
+    await refreshDateIndex();
+    showStamp(isDup);
+    if(isDup){ playDupSound(); } else { playCourierSound(item.kurir); }
+    if(isDup){
+      showToast(`Resi "${resi}" sudah pernah discan sebelumnya (${dupes.length}x)`, 'warn');
+    } else {
+      showToast(`Resi "${resi}" ditambahkan`, 'success');
+    }
+    if(navigator.vibrate){ navigator.vibrate(isDup ? [40,60,40] : 60); }
+  }
+
+  async function deleteItem(id){
+    if(isViewingAllCabang()){
+      showToast('Mode gabungan semua cabang tidak bisa hapus data — pilih cabangnya dulu', 'warn');
+      return;
+    }
+    try{
+      await api('resi.php', { method: 'DELETE', body: JSON.stringify({ id }) });
+    }catch(e){
+      showToast(e.message, 'warn');
+      return;
+    }
+    items = items.filter(it => it.id !== id);
+    selectedIds.delete(id);
+    render();
+    await refreshDateIndex();
+  }
+
+  async function updateItem(id, patch){
+    if(isViewingAllCabang()){
+      showToast('Mode gabungan semua cabang tidak bisa edit data — pilih cabangnya dulu', 'warn');
+      return;
+    }
+    const it = items.find(x=>x.id===id);
+    if(!it) return;
+    let updated;
+    try{
+      updated = await api('resi.php', { method: 'PUT', body: JSON.stringify(Object.assign({ id }, patch)) });
+    }catch(e){
+      showToast(e.message, 'warn');
+      return;
+    }
+    Object.assign(it, updated);
+    render();
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function getFiltered(){
+    const q = searchInput.value.trim().toLowerCase();
+    const k = filterKurir.value;
+    const c = filterCabang.value;
+    return items.filter(it=>{
+      if(k && it.kurir !== k) return false;
+      if(c && it.cabang !== c) return false;
+      if(q){
+        const hay = [it.resi, it.catatan, it.namaToko, it.namaPenerima, it.namaBarang, it.alamat]
+          .map(v => (v||'').toLowerCase()).join(' ');
+        if(!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function render(){
+    // stats
+    statToday.textContent = items.length;
+    statTodayLabel.textContent = (selectedDate === todayStr()) ? 'hari ini' : ('tgl ' + fmtDateLabel(selectedDate));
+    statTotal.textContent = grandTotal();
+    let dupCount = 0;
+    const seen = new Map();
+    items.forEach(it=>{
+      const key = it.resi.trim().toLowerCase();
+      seen.set(key, (seen.get(key)||0) + 1);
+    });
+    seen.forEach(v=>{ if(v>1) dupCount += v; });
+    statDup.textContent = dupCount;
+    const noDetailCount = items.filter(it => !(it.namaToko || it.namaPenerima || it.alamat || it.namaBarang || it.qty || it.tanggalKirim)).length;
+    statNoDetail.textContent = noDetailCount;
+
+    // chips per courier
+    const counts = {};
+    items.forEach(it=>{ counts[it.kurir] = (counts[it.kurir]||0)+1; });
+    courierChips.innerHTML = '';
+    Object.keys(counts).sort((a,b)=>counts[b]-counts[a]).forEach(k=>{
+      const c = document.createElement('span');
+      c.className = 'chip';
+      c.textContent = `${k}: ${counts[k]}`;
+      courierChips.appendChild(c);
+    });
+
+    const filtered = getFiltered();
+    tableBody.innerHTML = '';
+    emptyState.style.display = filtered.length ? 'none' : 'block';
+
+    filtered.forEach((it, idx)=>{
+      const dupCountForRow = items.filter(x=>x.resi.trim().toLowerCase()===it.resi.trim().toLowerCase()).length;
+      const tr = document.createElement('tr');
+      if(dupCountForRow > 1) tr.classList.add('is-dup');
+
+      const tdChk = document.createElement('td');
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = selectedIds.has(it.id);
+      chk.addEventListener('change', ()=>{
+        if(chk.checked) selectedIds.add(it.id); else selectedIds.delete(it.id);
+        syncSelectionUI();
+      });
+      tdChk.appendChild(chk);
+      tr.appendChild(tdChk);
+
+      const tdNo = document.createElement('td');
+      tdNo.textContent = idx+1;
+      tr.appendChild(tdNo);
+
+      const tdResi = document.createElement('td');
+      tdResi.className = 'resi-cell';
+      tdResi.textContent = it.resi;
+      if(dupCountForRow > 1){
+        const tag = document.createElement('span');
+        tag.className = 'dup-tag';
+        tag.textContent = 'DUP ×' + dupCountForRow;
+        tdResi.appendChild(tag);
+      }
+      tr.appendChild(tdResi);
+
+      const tdKurir = document.createElement('td');
+      const sel = document.createElement('select');
+      sel.className = 'courier-select';
+      KURIR_LIST.forEach(k=>{
+        const o = document.createElement('option');
+        o.value = k; o.textContent = k;
+        if(k === it.kurir) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.disabled = isViewingAllCabang();
+      sel.addEventListener('change', ()=> updateItem(it.id, {kurir: sel.value}));
+      tdKurir.appendChild(sel);
+      tr.appendChild(tdKurir);
+
+      const tdCabang = document.createElement('td');
+      tdCabang.textContent = it.cabang || '-';
+      tr.appendChild(tdCabang);
+
+      const tdTime = document.createElement('td');
+      tdTime.className = 'time-cell';
+      tdTime.textContent = fmtTime(it.waktu);
+      tr.appendChild(tdTime);
+
+      const tdDetail = document.createElement('td');
+      tdDetail.className = 'detail-cell';
+      const hasDetail = it.namaToko || it.namaPenerima || it.alamat || it.namaBarang || it.qty || it.tanggalKirim;
+      let detailHtml = '';
+      if(hasDetail){
+        detailHtml += `<span class="match-tag ${it.matched ? 'ok' : 'no'}">${it.matched ? 'Otomatis' : 'Manual'}</span><br>`;
+        if(it.namaBarang) detailHtml += `<span class="dlabel">Brg:</span> ${escapeHtml(it.namaBarang)}${it.qty ? ' ×'+escapeHtml(String(it.qty)) : ''}<br>`;
+        if(it.namaPenerima) detailHtml += `<span class="dlabel">Ke:</span> ${escapeHtml(it.namaPenerima)}<br>`;
+        if(it.namaToko) detailHtml += `<span class="dlabel">Toko/Pengirim:</span> ${escapeHtml(it.namaToko)}`;
+      } else {
+        detailHtml = `<span class="match-tag no">Belum ada detail</span>`;
+      }
+      tdDetail.innerHTML = detailHtml;
+      tr.appendChild(tdDetail);
+
+      const tdAksi = document.createElement('td');
+      tdAksi.style.whiteSpace = 'nowrap';
+      const detailBtn = document.createElement('button');
+      detailBtn.className = 'detail-btn';
+      detailBtn.textContent = hasDetail ? 'Edit' : 'Isi';
+      detailBtn.disabled = isViewingAllCabang();
+      detailBtn.addEventListener('click', ()=> openModal(it.id));
+      tdAksi.appendChild(detailBtn);
+      if(!isViewingAllCabang()){
+        const delBtn = document.createElement('button');
+        delBtn.className = 'del-btn';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Hapus';
+        delBtn.addEventListener('click', ()=>{
+          if(confirm('Hapus resi "' + it.resi + '" dari daftar?')) deleteItem(it.id);
+        });
+        tdAksi.appendChild(delBtn);
+      }
+      tr.appendChild(tdAksi);
+
+      tableBody.appendChild(tr);
+    });
+
+    syncSelectionUI(filtered);
+  }
+
+  function syncSelectionUI(filtered){
+    const list = filtered || getFiltered();
+    const filteredIds = list.map(it=>it.id);
+    // drop selected ids that no longer exist in items at all (e.g. after export/reset)
+    const existingIds = new Set(items.map(it=>it.id));
+    selectedIds.forEach(id=>{ if(!existingIds.has(id)) selectedIds.delete(id); });
+
+    const selectedCount = selectedIds.size;
+    bulkDeleteBtn.textContent = `Hapus Terpilih (${selectedCount})`;
+    bulkDeleteBtn.disabled = selectedCount === 0;
+
+    if(filteredIds.length === 0){
+      selectAllChk.checked = false;
+      selectAllChk.indeterminate = false;
+    } else {
+      const selectedInView = filteredIds.filter(id=>selectedIds.has(id)).length;
+      selectAllChk.checked = selectedInView === filteredIds.length;
+      selectAllChk.indeterminate = selectedInView > 0 && selectedInView < filteredIds.length;
+    }
+  }
+
+  selectAllChk.addEventListener('change', ()=>{
+    const filteredIds = getFiltered().map(it=>it.id);
+    if(selectAllChk.checked){
+      filteredIds.forEach(id=>selectedIds.add(id));
+    } else {
+      filteredIds.forEach(id=>selectedIds.delete(id));
+    }
+    render();
+  });
+
+  bulkDeleteBtn.addEventListener('click', async ()=>{
+    if(isViewingAllCabang()){
+      showToast('Mode gabungan semua cabang tidak bisa hapus data — pilih cabangnya dulu', 'warn');
+      return;
+    }
+    if(selectedIds.size === 0) return;
+    if(confirm(`Hapus ${selectedIds.size} resi terpilih dari daftar?`)){
+      try{
+        await api('resi.php', { method: 'DELETE', body: JSON.stringify({ ids: Array.from(selectedIds) }) });
+      }catch(e){
+        showToast(e.message, 'warn');
+        return;
+      }
+      items = items.filter(it => !selectedIds.has(it.id));
+      selectedIds.clear();
+      render();
+      await refreshDateIndex();
+      showToast('Resi terpilih dihapus');
+    }
+  });
+
+  // ---- add handlers ----
+  function handleAdd(){
+    addResi(resiInput.value, kurirSelect.value, catatanInput.value);
+    resiInput.value = '';
+    catatanInput.value = '';
+    resiInput.focus();
+  }
+  addBtn.addEventListener('click', handleAdd);
+  resiInput.addEventListener('input', ()=>{
+    if(resiInput.value.trim()) kurirSelect.value = detectCourier(resiInput.value);
+  });
+  resiInput.addEventListener('keydown', (e)=>{
+    if(e.key === 'Enter'){
+      e.preventDefault();
+      handleAdd();
+    }
+  });
+  // keep focus on input for handheld scanners
+  window.addEventListener('load', ()=> resiInput.focus());
+  document.addEventListener('click', (e)=>{
+    if(!camWrap.classList.contains('active') && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT' && e.target.tagName !== 'BUTTON'){
+      resiInput.focus();
+    }
+  });
+
+  searchInput.addEventListener('input', render);
+  filterKurir.addEventListener('change', render);
+  clearFilterBtn.addEventListener('click', ()=>{
+    searchInput.value=''; filterKurir.value=''; render();
+  });
+
+  resetAllBtn.addEventListener('click', async ()=>{
+    if(isViewingAllCabang()){
+      showToast('Mode gabungan semua cabang tidak bisa reset data — pilih cabangnya dulu', 'warn');
+      return;
+    }
+    if(items.length === 0) return;
+    if(confirm(`Hapus SEMUA data resi pada tanggal ${fmtDateLabel(selectedDate)}? Tindakan ini tidak bisa dibatalkan.`)){
+      try{
+        await api('resi.php', { method: 'DELETE', body: JSON.stringify({ all: true, date: selectedDate, cabang_id: getActiveCabangId() }) });
+      }catch(e){
+        showToast(e.message, 'warn');
+        return;
+      }
+      items = [];
+      render();
+      await refreshDateIndex();
+      showToast('Semua data tanggal ini dihapus');
+    }
+  });
+
+  // ---- export excel ----
+  const headerStyle = {
+    font: { bold: true },
+    fill: { patternType: 'solid', fgColor: { rgb: 'EFE6D0' } }
+  };
+
+  const duplicateStyle = {
+    fill: { patternType: 'solid', fgColor: { rgb: 'FECACA' } },
+    font: { color: { rgb: '991B1B' }, bold: true }
+  };
+
+  function buildRekapSheet(exportItemsChron){
+    // group resi per kurir, keep only kurir that actually have data,
+    // ordered following KURIR_LIST so the layout stays predictable
+    const groups = {};
+    exportItemsChron.forEach(it=>{
+      const k = it.kurir || 'LAINNYA';
+      if(!groups[k]) groups[k] = [];
+      groups[k].push(it.resi);
+    });
+    const orderedKurir = KURIR_LIST.filter(k => groups[k] && groups[k].length);
+    Object.keys(groups).forEach(k=>{
+      if(!orderedKurir.includes(k)) orderedKurir.push(k); // safety net for unlisted kurir values
+    });
+
+    // sort + de-duplicate resi inside each courier column (INPUT column keeps every raw scan, duplicates included)
+    orderedKurir.forEach(k=>{
+      groups[k] = Array.from(new Set(groups[k])).sort();
+    });
+
+    const rawList = exportItemsChron.map(it => it.resi);
+    const cabangListForExport = exportItemsChron.map(it => it.cabang || '-');
+    const tanggalList = exportItemsChron.map(it => fmtDate(it.waktu));
+    const jamList = exportItemsChron.map(it => fmtJam(it.waktu));
+
+    // count occurrences of every resi across the whole batch, to flag duplicates
+    const resiCounts = {};
+    rawList.forEach(r=>{
+      const key = normResi(r);
+      resiCounts[key] = (resiCounts[key] || 0) + 1;
+    });
+    const isDup = (val) => val && (resiCounts[normResi(val)] || 0) > 1;
+
+    // header row: INPUT | Cabang | Tanggal Scan | Jam Scan | (blank) | TOTAL RESI | No | Kurir1 | No | Kurir2 | ...
+    const header = ['INPUT', 'Cabang', 'Tanggal Scan', 'Jam Scan', '', 'TOTAL RESI', ...orderedKurir.flatMap(k => ['No', k])];
+
+    const maxRows = Math.max(rawList.length, ...orderedKurir.map(k => groups[k].length), 0);
+    const aoa = [header];
+    for(let i=0; i<maxRows; i++){
+      const row = [
+        rawList[i] || '',
+        cabangListForExport[i] || '',
+        tanggalList[i] || '',
+        jamList[i] || '',
+        '',
+        i===0 ? exportItemsChron.length : ''
+      ];
+      orderedKurir.forEach(k=>{
+        const val = groups[k][i];
+        row.push(val !== undefined ? i+1 : '');
+        row.push(val !== undefined ? val : '');
+      });
+      aoa.push(row);
+    }
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const cols = [{wch:22},{wch:18},{wch:12},{wch:10},{wch:2},{wch:11}];
+    orderedKurir.forEach(()=> cols.push({wch:5},{wch:22}));
+    ws['!cols'] = cols;
+    header.forEach((_, c)=>{
+      const addr = XLSX.utils.encode_cell({ r:0, c });
+      if(ws[addr]) ws[addr].s = headerStyle;
+    });
+
+    // highlight duplicate resi in red: only in the raw INPUT column (A).
+    // courier columns are already de-duplicated, so leave them styled normally.
+    for(let r=1; r<=maxRows; r++){
+      const inputAddr = XLSX.utils.encode_cell({ r, c: 0 });
+      if(ws[inputAddr] && isDup(ws[inputAddr].v)) ws[inputAddr].s = duplicateStyle;
+    }
+
+    return ws;
+  }
+
+  exportBtn.addEventListener('click', ()=>{
+    if(items.length === 0){
+      showToast('Belum ada data untuk diekspor', 'warn');
+      return;
+    }
+    const exportItemsChron = items.slice().reverse(); // chronological, oldest first
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, buildRekapSheet(exportItemsChron), 'Manifest Resi');
+
+    const stamp = new Date();
+    const scopeLabel = getActiveCabangNama();
+    const fname = `No resi ${selectedDate} - ${scopeLabel} ( ${String(stamp.getHours()).padStart(2,'0')}.${String(stamp.getMinutes()).padStart(2,'0')} ).xlsx`;
+    XLSX.writeFile(wb, fname);
+    showToast('Excel berhasil diunduh: ' + fname, 'success');
+  });
+
+  // ---- camera scanning ----
+  const hasBarcodeDetector = 'BarcodeDetector' in window;
+  if(!hasBarcodeDetector){
+    camUnsupportedInline.style.display = 'inline';
+    camToggleBtn.disabled = true;
+  }
+
+  async function startCamera(){
+    try{
+      if(hasBarcodeDetector){
+        const formats = await window.BarcodeDetector.getSupportedFormats().catch(()=>null);
+        const wanted = ['code_128','code_39','code_93','codabar','ean_13','ean_8','itf','upc_a','upc_e','qr_code'];
+        const use = formats ? wanted.filter(f=>formats.includes(f)) : wanted;
+        barcodeDetector = new window.BarcodeDetector({ formats: use.length ? use : undefined });
+      }
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      camVideo.srcObject = stream;
+      await camVideo.play();
+      camWrap.classList.add('active');
+      camToggleBtn.textContent = '✕ Tutup kamera';
+      camStatus.textContent = 'Arahkan kamera ke barcode resi...';
+      detectTimer = setInterval(detectLoop, 350);
+    }catch(err){
+      showToast('Tidak bisa mengakses kamera: ' + (err.message || err), 'warn');
+      stopCamera();
+    }
+  }
+
+  function stopCamera(){
+    if(detectTimer){ clearInterval(detectTimer); detectTimer = null; }
+    if(stream){ stream.getTracks().forEach(t=>t.stop()); stream = null; }
+    camWrap.classList.remove('active');
+    camToggleBtn.textContent = '📷 Scan pakai kamera HP';
+  }
+
+  async function detectLoop(){
+    if(!barcodeDetector || !camVideo.videoWidth) return;
+    try{
+      const codes = await barcodeDetector.detect(camVideo);
+      if(codes && codes.length){
+        const value = codes[0].rawValue;
+        const now = Date.now();
+        if(value === lastCamCode && (now - lastCamTime) < 2500) return; // debounce same code
+        lastCamCode = value;
+        lastCamTime = now;
+        camStatus.textContent = 'Terdeteksi: ' + value;
+        addResi(value, kurirSelect.value, catatanInput.value);
+      }
+    }catch(err){
+      // detection errors are non-fatal; ignore transient frames
+    }
+  }
+
+  camToggleBtn.addEventListener('click', ()=>{
+    if(camWrap.classList.contains('active')){
+      stopCamera();
+    }else{
+      startCamera();
+    }
+  });
+
+  // ---- detail modal ----
+  function openModal(id){
+    const it = items.find(x=>x.id===id);
+    if(!it) return;
+    activeModalId = id;
+    modalResiLabel.textContent = 'Resi: ' + it.resi;
+    mNamaToko.value = it.namaToko || '';
+    mNamaPenerima.value = it.namaPenerima || '';
+    mAlamat.value = it.alamat || '';
+    mNamaBarang.value = it.namaBarang || '';
+    mQty.value = it.qty || '';
+    mTanggalKirim.value = it.tanggalKirim || '';
+    mCatatan.value = it.catatan || '';
+    ocrPasteArea.value = '';
+    modalOverlay.classList.add('show');
+  }
+  function closeModal(){
+    modalOverlay.classList.remove('show');
+    activeModalId = null;
+  }
+  modalCancelBtn.addEventListener('click', closeModal);
+  modalOverlay.addEventListener('click', (e)=>{ if(e.target === modalOverlay) closeModal(); });
+
+  // ---- OCR-pasted text extraction (heuristic, keyword-based) ----
+  function extractFromOcrText(raw){
+    const lines = raw.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+    const result = { namaToko:'', namaPenerima:'', alamat:'', namaBarang:'', qty:'', tanggalKirim:'' };
+    const usedIdx = new Set();
+
+    const keywordMap = [
+      { field:'namaPenerima', re:/(kepada|penerima|yth\.?|nama\s*pembeli|customer)\s*[:\-]?\s*(.+)/i },
+      { field:'namaToko', re:/(pengirim|dari|nama\s*toko|toko|seller|shop)\s*[:\-]?\s*(.+)/i },
+      { field:'alamat', re:/(alamat)\s*[:\-]?\s*(.+)/i },
+      { field:'namaBarang', re:/(nama\s*barang|produk|item|isi\s*paket)\s*[:\-]?\s*(.+)/i },
+      { field:'qty', re:/(qty|jumlah|kuantitas|banyak)\s*[:\-]?\s*(\d+)/i },
+      { field:'tanggalKirim', re:/(tanggal\s*kirim|tgl\s*kirim|tanggal|date)\s*[:\-]?\s*(.+)/i }
+    ];
+
+    lines.forEach((line, idx)=>{
+      for(const km of keywordMap){
+        if(!result[km.field]){
+          const m = line.match(km.re);
+          if(m && m[2] && m[2].trim()){
+            result[km.field] = m[2].trim();
+            usedIdx.add(idx);
+            break;
+          }
+        }
+      }
+    });
+
+    // fallback: a standalone date-looking line
+    if(!result.tanggalKirim){
+      const dateRe = /\b(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{1,2}\s+(jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des)\w*\s+\d{2,4})\b/i;
+      lines.forEach((line, idx)=>{
+        if(!result.tanggalKirim && !usedIdx.has(idx)){
+          const m = line.match(dateRe);
+          if(m){ result.tanggalKirim = m[0]; usedIdx.add(idx); }
+        }
+      });
+    }
+    // fallback: longest remaining line as address guess
+    if(!result.alamat){
+      let best = '', bestIdx = -1;
+      lines.forEach((line, idx)=>{
+        if(!usedIdx.has(idx) && line.length > best.length && /[a-zA-Z]/.test(line)){
+          best = line; bestIdx = idx;
+        }
+      });
+      if(bestIdx >= 0){ result.alamat = best; usedIdx.add(bestIdx); }
+    }
+    // fallback: first unused short line as recipient name guess
+    if(!result.namaPenerima){
+      const idx = lines.findIndex((l,i)=> !usedIdx.has(i) && l.length <= 40 && /[a-zA-Z]/.test(l));
+      if(idx >= 0){ result.namaPenerima = lines[idx]; usedIdx.add(idx); }
+    }
+    return result;
+  }
+
+  ocrExtractBtn.addEventListener('click', ()=>{
+    const raw = ocrPasteArea.value.trim();
+    if(!raw){
+      showToast('Tempel dulu teks hasil foto/OCR-nya', 'warn');
+      return;
+    }
+    const guess = extractFromOcrText(raw);
+    if(guess.namaToko && !mNamaToko.value) mNamaToko.value = guess.namaToko;
+    if(guess.namaPenerima && !mNamaPenerima.value) mNamaPenerima.value = guess.namaPenerima;
+    if(guess.alamat && !mAlamat.value) mAlamat.value = guess.alamat;
+    if(guess.namaBarang && !mNamaBarang.value) mNamaBarang.value = guess.namaBarang;
+    if(guess.qty && !mQty.value) mQty.value = guess.qty;
+    if(guess.tanggalKirim && !mTanggalKirim.value) mTanggalKirim.value = guess.tanggalKirim;
+    showToast('Field terisi otomatis — cek dan koreksi dulu sebelum disimpan', 'warn');
+  });
+  modalSaveBtn.addEventListener('click', ()=>{
+    if(!activeModalId) return;
+    updateItem(activeModalId, {
+      namaToko: mNamaToko.value.trim(),
+      namaPenerima: mNamaPenerima.value.trim(),
+      alamat: mAlamat.value.trim(),
+      namaBarang: mNamaBarang.value.trim(),
+      qty: mQty.value.trim(),
+      tanggalKirim: mTanggalKirim.value.trim(),
+      catatan: mCatatan.value.trim(),
+      matched: false // manually edited, no longer purely "auto"
+    });
+    showToast('Detail pesanan disimpan', 'success');
+    closeModal();
+  });
+
+  // ---- kode unik & suara kurir settings modal ----
+  let pendingNewKurirSound = null; // data URI menunggu disimpan pas "+ Tambah Ekspedisi" diklik
+
+  function renderPrefixList(){
+    prefixList.innerHTML = COURIER_PREFIXES.map((c, i) => {
+      const hasSound = !!customSounds[c.kurir];
+      return `
+      <div style="display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel-2);">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div style="flex:0 0 140px;font-size:13px;font-weight:600;">${escapeHtml(c.kurir)}</div>
+          <input type="text" class="prefix-input" data-idx="${i}" value="${escapeHtml((c.prefixes||[]).join(', '))}" placeholder="mis. 110, 100" style="flex:1;padding:7px 10px;font-size:13px;">
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span style="font-size:11px;color:${hasSound ? 'var(--success)' : 'var(--ink-soft)'};">${hasSound ? '🔊 suara custom' : '— pakai suara default'}</span>
+          <button type="button" class="ghost small" data-sound-upload="${i}">Upload MP3</button>
+          ${hasSound ? `<button type="button" class="ghost small" data-sound-play="${i}">▶ Tes</button><button type="button" class="ghost small" data-sound-remove="${i}">Hapus suara</button>` : ''}
+          <input type="file" accept="audio/mpeg,audio/mp3,.mp3" data-sound-file="${i}" style="display:none;">
+        </div>
+      </div>`;
+    }).join('');
+
+    prefixList.querySelectorAll('[data-sound-upload]').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        const idx = btn.getAttribute('data-sound-upload');
+        prefixList.querySelector(`[data-sound-file="${idx}"]`).click();
+      });
+    });
+    prefixList.querySelectorAll('[data-sound-play]').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        const idx = Number(btn.getAttribute('data-sound-play'));
+        playCourierSound(COURIER_PREFIXES[idx].kurir);
+      });
+    });
+    prefixList.querySelectorAll('[data-sound-remove]').forEach(btn=>{
+      btn.addEventListener('click', async ()=>{
+        const idx = Number(btn.getAttribute('data-sound-remove'));
+        delete customSounds[COURIER_PREFIXES[idx].kurir];
+        await persistCustomSounds();
+        renderPrefixList();
+        showToast('Suara custom dihapus, balik ke default');
+      });
+    });
+    prefixList.querySelectorAll('[data-sound-file]').forEach(inp=>{
+      inp.addEventListener('change', (e)=>{
+        const idx = Number(inp.getAttribute('data-sound-file'));
+        const file = e.target.files && e.target.files[0];
+        if(!file) return;
+        if(file.size > 2 * 1024 * 1024){
+          showToast('File terlalu besar, maksimal 2MB', 'warn');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = async ()=>{
+          customSounds[COURIER_PREFIXES[idx].kurir] = reader.result;
+          await persistCustomSounds();
+          renderPrefixList();
+          showToast(`Suara untuk "${COURIER_PREFIXES[idx].kurir}" berhasil diupload`, 'success');
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+  }
+
+  newKurirSoundBtn.addEventListener('click', ()=> newKurirSoundInput.click());
+  newKurirSoundInput.addEventListener('change', (e)=>{
+    const file = e.target.files && e.target.files[0];
+    if(!file) return;
+    if(file.size > 2 * 1024 * 1024){
+      showToast('File terlalu besar, maksimal 2MB', 'warn');
+      newKurirSoundInput.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      pendingNewKurirSound = reader.result;
+      newKurirSoundStatus.textContent = '✓ ' + file.name;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  addKurirBtn.addEventListener('click', async ()=>{
+    const name = newKurirName.value.trim();
+    if(!name){
+      showToast('Nama ekspedisi wajib diisi', 'warn');
+      return;
+    }
+    const dup = COURIER_PREFIXES.some(c => c.kurir.toLowerCase() === name.toLowerCase()) || name.toLowerCase() === 'lainnya';
+    if(dup){
+      showToast('Nama ekspedisi ini sudah ada di daftar', 'warn');
+      return;
+    }
+    const prefixes = newKurirPrefix.value.split(',').map(s=>s.trim()).filter(Boolean);
+    COURIER_PREFIXES.push({ kurir: name, prefixes });
+    if(pendingNewKurirSound){
+      customSounds[name] = pendingNewKurirSound;
+      await persistCustomSounds();
+    }
+    await persistPrefixes();
+    rebuildKurirList();
+    rebuildKurirOptions();
+    renderPrefixList();
+
+    newKurirName.value = '';
+    newKurirPrefix.value = '';
+    pendingNewKurirSound = null;
+    newKurirSoundStatus.textContent = 'Belum ada file';
+    newKurirSoundInput.value = '';
+
+    showToast(`Ekspedisi "${name}" ditambahkan`, 'success');
+  });
+
+  function openPrefixModal(){
+    renderPrefixList();
+    prefixModalOverlay.classList.add('show');
+  }
+  function closePrefixModal(){
+    prefixModalOverlay.classList.remove('show');
+  }
+  prefixSettingsBtn.addEventListener('click', openPrefixModal);
+  prefixCancelBtn.addEventListener('click', closePrefixModal);
+  prefixModalOverlay.addEventListener('click', (e)=>{ if(e.target === prefixModalOverlay) closePrefixModal(); });
+
+  prefixSaveBtn.addEventListener('click', ()=>{
+    const inputs = prefixList.querySelectorAll('.prefix-input');
+    inputs.forEach(inp=>{
+      const idx = Number(inp.getAttribute('data-idx'));
+      const codes = inp.value.split(',').map(s=>s.trim()).filter(Boolean);
+      COURIER_PREFIXES[idx].prefixes = codes;
+    });
+    persistPrefixes();
+    closePrefixModal();
+    showToast('Kode unik kurir disimpan', 'success');
+  });
+
+  prefixResetBtn.addEventListener('click', ()=>{
+    if(!confirm('Kembalikan semua kode unik kurir ke pengaturan default? Ekspedisi tambahan & suara custom yang sudah diupload tidak akan terhapus.')) return;
+    COURIER_PREFIXES = DEFAULT_COURIER_PREFIXES.map(c => ({ kurir: c.kurir, prefixes: [...c.prefixes] }));
+    persistPrefixes();
+    rebuildKurirList();
+    rebuildKurirOptions();
+    renderPrefixList();
+    showToast('Kode unik kurir dikembalikan ke default');
+  });
+
+  async function init(){
+    loadPrefixes(); // tidak tergantung login, aman dijalankan lebih dulu
+    // cek sesi login yang masih aktif di server (PHP session cookie)
+    try{
+      const u = await api('session.php');
+      currentUser = userFromApi(u);
+      await enterApp();
+      return;
+    }catch(e){ /* belum login / sesi habis — lanjut ke layar login */ }
+    loginOverlay.style.display = 'flex';
+    loginUsername.focus();
+  }
+  init();
+})();
+</script>
+</body>
+</html>
